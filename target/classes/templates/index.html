@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClearPlay India: smog-aware cricket practice planner</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<header class="masthead">
+  <div class="wrap">
+    <h1>ClearPlay India</h1>
+    <p>Check the air and the weather before you book the nets.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <form class="picker" method="get" th:action="@{/}">
+    <label>State
+      <select id="state"></select>
+    </label>
+    <label>District
+      <select id="district"></select>
+    </label>
+    <label>Ground
+      <select id="ground" name="ground"></select>
+    </label>
+    <fieldset>
+      <legend>Air quality data</legend>
+      <label class="inline"><input type="radio" name="mode" value="live" th:checked="${mode == 'live'}"> Live OpenAQ</label>
+      <label class="inline"><input type="radio" name="mode" value="synthetic" th:checked="${mode == 'synthetic'}"> Synthetic demo</label>
+    </fieldset>
+    <details th:open="${latValue != null or lonValue != null}">
+      <summary>Use my own coordinates instead</summary>
+      <div class="coords">
+        <label>Latitude
+          <input type="number" name="lat" step="any" placeholder="19.0760" th:value="${latValue}">
+        </label>
+        <label>Longitude
+          <input type="number" name="lon" step="any" placeholder="72.8777" th:value="${lonValue}">
+        </label>
+      </div>
+      <p class="hint">When both are filled, they replace the ground above.</p>
+    </details>
+    <button type="submit" class="primary">Check conditions</button>
+  </form>
+
+  <div th:if="${error}" class="alert" role="alert" th:text="${error}"></div>
+
+  <th:block th:if="${d != null}" th:with="s=${d.station()}, a=${d.assessment()}, w=${d.weather()}">
+
+    <section class="board" th:classappend="'lvl-' + ${a.level()}" aria-live="polite">
+      <div class="board-text">
+        <h2 th:text="${d.ground().name()}">Ground</h2>
+        <p class="where" th:text="${d.ground().district()} + ', ' + ${d.ground().state()}">District, State</p>
+        <p class="verdict" th:text="${a.headline()}">Verdict</p>
+        <p th:text="${a.advice()}">Advice</p>
+        <p class="source" th:classappend="${d.synthetic()} ? 'fake' : 'live'" th:text="${d.modeLabel()}">Live OpenAQ</p>
+      </div>
+      <div class="score" aria-label="PM2.5 reading">
+        <span class="figure" th:text="${s != null and s.pm25() != null} ? ${#numbers.formatDecimal(s.pm25(), 1, 'COMMA', 1, 'POINT')} : 'n/a'">87.0</span>
+        <span class="unit">PM2.5 &micro;g/m&sup3;</span>
+        <span class="band" th:text="${a.band()}">Moderate</span>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="panel" th:if="${s != null}">
+        <h3>Nearest station</h3>
+        <dl>
+          <dt>Name</dt><dd th:text="${s.name()}">Station</dd>
+          <dt>Provider</dt><dd th:text="${s.provider()}">Provider</dd>
+          <dt>Distance</dt><dd th:text="${#numbers.formatDecimal(s.distanceKm(), 1, 'COMMA', 1, 'POINT')} + ' km'">2.0 km</dd>
+          <dt>Last reported</dt><dd th:text="${s.lastReportedIst()}">time</dd>
+          <dt>Reading age</dt>
+          <dd><span class="tag" th:classappend="'fresh-' + ${#strings.toLowerCase(s.freshness())}" th:text="${s.freshness()}">Fresh</span>
+              <span th:if="${!s.synthetic() and s.lastReported() != null}" th:text="'about ' + ${s.ageMinutes()} + ' min ago'"></span></dd>
+        </dl>
+        <table th:if="${#lists.size(d.nearby()) > 1}" class="nearby">
+          <caption>Other stations nearby</caption>
+          <thead><tr><th>Station</th><th>km</th><th>PM2.5</th><th>Age</th></tr></thead>
+          <tbody>
+            <tr th:each="n : ${d.nearby()}">
+              <td th:text="${n.name()}">Name</td>
+              <td th:text="${#numbers.formatDecimal(n.distanceKm(), 1, 'COMMA', 1, 'POINT')}">1.0</td>
+              <td th:text="${n.pm25() != null} ? ${#numbers.formatDecimal(n.pm25(), 1, 'COMMA', 1, 'POINT')} : 'n/a'">80</td>
+              <td th:text="${n.freshness()}">Fresh</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h3>Weather, next 12 hours</h3>
+        <p th:if="${!w.available()}" th:text="${w.message()}">Unavailable</p>
+        <th:block th:if="${w.available()}">
+          <p class="hint" th:text="${w.windowLabel()}">window</p>
+          <dl>
+            <dt>Temperature</dt><dd th:text="${#numbers.formatDecimal(w.avgTempC(), 1, 0)} + ' °C average'">30 °C</dd>
+            <dt>Humidity</dt><dd th:text="${#numbers.formatDecimal(w.avgHumidity(), 1, 0)} + '% average'">60%</dd>
+            <dt>Dew point</dt><dd th:text="${#numbers.formatDecimal(w.avgDewPointC(), 1, 0)} + ' °C average, up to ' + ${#numbers.formatDecimal(w.maxDewPointC(), 1, 0)} + ' °C'">18 °C</dd>
+            <dt>Rain chance</dt><dd th:text="'up to ' + ${w.maxRainProb()} + '%'">10%</dd>
+          </dl>
+        </th:block>
+      </section>
+
+      <section class="panel wide">
+        <h3>Outlook for the session</h3>
+        <dl>
+          <dt>Batting</dt><dd th:text="${a.batting()}">Batting</dd>
+          <dt>Bowling</dt><dd th:text="${a.bowling()}">Bowling</dd>
+          <dt>Timing</dt><dd th:text="${a.timing()}">Timing</dd>
+        </dl>
+      </section>
+
+      <section class="panel wide" th:if="${!#lists.isEmpty(d.notes())}">
+        <h3>Read before you go</h3>
+        <ul class="notes">
+          <li th:each="n : ${d.notes()}" th:text="${n}">Note</li>
+        </ul>
+      </section>
+
+      <section class="panel wide">
+        <h3>Map</h3>
+        <iframe class="map" title="Map of the ground" loading="lazy" th:src="${d.embedMapUrl()}"></iframe>
+        <p><a th:href="${d.googleMapsUrl()}" target="_blank" rel="noopener noreferrer">Open in Google Maps</a></p>
+      </section>
+
+      <section class="panel wide">
+        <h3>AWS actions</h3>
+        <p class="hint" th:unless="${awsEnabled}">AWS is off. Set AWS_ENABLED=true and the related settings, then restart the app.</p>
+        <div class="actions">
+          <button type="button" data-aws="archive" th:disabled="${!awsEnabled}">Archive dashboard report to S3</button>
+          <button type="button" data-aws="alert" th:disabled="${!awsEnabled}">Send SNS alert</button>
+          <button type="button" data-aws="lambda" th:disabled="${!awsEnabled}">Invoke Lambda task</button>
+        </div>
+        <p id="aws-status" role="status"></p>
+      </section>
+    </div>
+
+    <p class="stamp" th:text="'Generated ' + ${d.generatedIst()}">Generated</p>
+  </th:block>
+</main>
+
+<footer class="wrap fine-print">
+  <p>PM2.5 comes from the nearest monitoring station and is not a measurement of the pitch. Readings can be delayed or missing,
+     and the bands here are a planning aid, not an AQI calculator or a certified exposure assessment. Ground coordinates are approximate.
+     Confirm official CPCB or state pollution board advisories, visibility, and pitch and outfield conditions before any activity.</p>
+</footer>
+
+<script th:inline="javascript">
+  window.CLEARPLAY = {
+    catalog: /*[[${catalog}]]*/ [],
+    selected: /*[[${selectedGroundId}]]*/ null
+  };
+</script>
+<script th:src="@{/js/app.js}"></script>
+</body>
+</html>
